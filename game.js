@@ -12,7 +12,6 @@ const pauseScreen = document.getElementById("pauseScreen");
 const resultScreen = document.getElementById("resultScreen");
 
 let gameState = "ready";
-
 let score = 0;
 let combo = 0;
 let best = 0;
@@ -22,19 +21,93 @@ let lastTime = 0;
 let elapsed = 0;
 let spawnTimer = 0;
 
+let swingTime = 0;
+let swingDuration = 260;
+let swingActive = false;
+
 const BPM = 100;
 const BEAT_MS = 60000 / BPM;
-const FLIGHT_TIME = 1200;
+const FLIGHT_TIME = 1500;
 const SPAWN_INTERVAL = BEAT_MS * 2;
 
 let audioContext = null;
+let audioTimer = null;
+let nextBeatTime = 0;
+let pausedAt = 0;
+
+function initAudio() {
+  if (!audioContext) {
+    const AudioContextClass =
+      window.AudioContext || window.webkitAudioContext;
+
+    if (AudioContextClass) {
+      audioContext = new AudioContextClass();
+    }
+  }
+
+  if (audioContext && audioContext.state === "suspended") {
+    audioContext.resume();
+  }
+}
+
+function playTone(frequency, duration, volume = 0.12) {
+  if (!audioContext) return;
+
+  const oscillator = audioContext.createOscillator();
+  const gain = audioContext.createGain();
+
+  oscillator.frequency.value = frequency;
+  oscillator.type = "sine";
+
+  gain.gain.setValueAtTime(volume, audioContext.currentTime);
+  gain.gain.exponentialRampToValueAtTime(
+    0.001,
+    audioContext.currentTime + duration
+  );
+
+  oscillator.connect(gain);
+  gain.connect(audioContext.destination);
+
+  oscillator.start();
+  oscillator.stop(audioContext.currentTime + duration);
+}
+
+function startMetronome() {
+  stopMetronome();
+
+  nextBeatTime = audioContext.currentTime;
+
+  audioTimer = setInterval(() => {
+    if (gameState !== "playing" || !audioContext) return;
+
+    while (
+      nextBeatTime <
+      audioContext.currentTime + 0.1
+    ) {
+      playTone(880, 0.09, 0.1);
+      nextBeatTime += BEAT_MS / 1000;
+    }
+  }, 25);
+}
+
+function stopMetronome() {
+  if (audioTimer) {
+    clearInterval(audioTimer);
+    audioTimer = null;
+  }
+}
 
 function startGame() {
+  initAudio();
+
   score = 0;
   combo = 0;
   elapsed = 0;
   spawnTimer = 0;
+
   ball = null;
+  swingActive = false;
+  swingTime = 0;
 
   updateScore();
 
@@ -43,9 +116,12 @@ function startGame() {
   resultScreen.classList.add("hidden");
 
   gameState = "playing";
+
+  startMetronome();
+
   lastTime = performance.now();
 
-  judgmentText.textContent = "PLAY BALL!";
+  showJudgment("PLAY BALL!", "#ffe16b");
 
   requestAnimationFrame(gameLoop);
 }
@@ -54,6 +130,12 @@ function pauseGame() {
   if (gameState !== "playing") return;
 
   gameState = "paused";
+  pausedAt = performance.now();
+
+  stopMetronome();
+
+  if (audioContext) audioContext.suspend();
+
   pauseScreen.classList.remove("hidden");
 }
 
@@ -61,8 +143,13 @@ function resumeGame() {
   if (gameState !== "paused") return;
 
   gameState = "playing";
+
   pauseScreen.classList.add("hidden");
+
+  if (audioContext) audioContext.resume();
+
   lastTime = performance.now();
+  startMetronome();
 
   requestAnimationFrame(gameLoop);
 }
@@ -70,21 +157,29 @@ function resumeGame() {
 function exitGame() {
   gameState = "ready";
 
+  stopMetronome();
+
+  if (audioContext) audioContext.suspend();
+
+  ball = null;
+  swingActive = false;
+
   pauseScreen.classList.add("hidden");
   resultScreen.classList.add("hidden");
   startScreen.classList.remove("hidden");
 
-  ball = null;
-  drawScene();
-}
+  showJudgment("READY?", "#ffffff");
 
-function restartGame() {
-  pauseScreen.classList.add("hidden");
-  startGame();
+  drawScene();
 }
 
 function finishGame() {
   gameState = "over";
+
+  stopMetronome();
+
+  if (audioContext) audioContext.suspend();
+
   ball = null;
 
   document.getElementById("finalScore").textContent =
@@ -104,30 +199,39 @@ function showJudgment(text, color) {
   judgmentText.style.color = color;
 }
 
-function hit() {
+function swing() {
   if (gameState !== "playing") return;
 
+  // 스윙 애니메이션 실행
+  swingActive = true;
+  swingTime = 0;
+
+  playTone(180, 0.12, 0.08);
+
   if (!ball || ball.hit) {
-    showJudgment("MISS", "#ff5555");
     combo = 0;
+    showJudgment("MISS", "#ff5555");
     updateScore();
     return;
   }
 
   const distance = Math.abs(ball.progress - 0.88);
 
-  if (distance < 0.035) {
+  if (distance <= 0.07) {
     score += 1000;
     combo++;
     showJudgment("PERFECT!", "#ffe16b");
-  } else if (distance < 0.075) {
+    playTone(1100, 0.18);
+  } else if (distance <= 0.14) {
     score += 700;
     combo++;
     showJudgment("GREAT!", "#65e8ff");
-  } else if (distance < 0.13) {
+    playTone(850, 0.15);
+  } else if (distance <= 0.22) {
     score += 400;
     combo++;
     showJudgment("GOOD!", "#9dff86");
+    playTone(650, 0.12);
   } else {
     combo = 0;
     showJudgment("MISS", "#ff5555");
@@ -161,7 +265,7 @@ function updateGame(deltaTime) {
   if (ball && !ball.hit) {
     ball.progress += deltaTime / FLIGHT_TIME;
 
-    if (ball.progress > 1) {
+    if (ball.progress >= 1) {
       ball = null;
       combo = 0;
       showJudgment("MISS", "#ff5555");
@@ -175,13 +279,20 @@ function updateGame(deltaTime) {
     }
   }
 
+  if (swingActive) {
+    swingTime += deltaTime;
+
+    if (swingTime >= swingDuration) {
+      swingActive = false;
+    }
+  }
+
   if (elapsed >= 60000) {
     finishGame();
   }
 }
 
 function drawBackground() {
-  // 하늘
   const sky = ctx.createLinearGradient(0, 0, 0, 350);
   sky.addColorStop(0, "#162c45");
   sky.addColorStop(1, "#526b79");
@@ -189,7 +300,6 @@ function drawBackground() {
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, 900, 600);
 
-  // 관중석
   ctx.fillStyle = "#26333e";
   ctx.fillRect(0, 100, 900, 180);
 
@@ -201,11 +311,9 @@ function drawBackground() {
     ctx.fillRect(x, y, 5, 5);
   }
 
-  // 외야 잔디
   ctx.fillStyle = "#287a43";
   ctx.fillRect(0, 280, 900, 320);
 
-  // 내야 흙
   ctx.fillStyle = "#b77a45";
   ctx.beginPath();
   ctx.moveTo(450, 260);
@@ -214,7 +322,6 @@ function drawBackground() {
   ctx.closePath();
   ctx.fill();
 
-  // 홈플레이트
   ctx.fillStyle = "white";
   ctx.beginPath();
   ctx.moveTo(450, 510);
@@ -226,7 +333,6 @@ function drawBackground() {
 }
 
 function drawPitcher() {
-  // 투수 그림
   ctx.fillStyle = "#f0c7a1";
   ctx.beginPath();
   ctx.arc(450, 220, 13, 0, Math.PI * 2);
@@ -239,33 +345,43 @@ function drawPitcher() {
   ctx.fillRect(434, 280, 13, 40);
   ctx.fillRect(453, 280, 13, 40);
 
-  // 모자
   ctx.fillStyle = "#243d67";
   ctx.fillRect(437, 205, 26, 7);
 }
 
 function drawBatter() {
-  // 타자의 등과 어깨
+  // 타자의 어깨와 팔
   ctx.fillStyle = "#d7dce5";
+
   ctx.beginPath();
   ctx.ellipse(450, 580, 105, 85, 0, Math.PI, Math.PI * 2);
   ctx.fill();
 
-  // 유니폼 소매
   ctx.fillStyle = "#263f70";
   ctx.fillRect(345, 535, 35, 65);
   ctx.fillRect(520, 535, 35, 65);
 
-  // 방망이
+  // 방망이 스윙
   ctx.save();
-  ctx.translate(530, 525);
 
-  const swing = ball && ball.hit ? -0.9 : 0;
+  ctx.translate(520, 530);
 
-  ctx.rotate(swing);
+  let angle = -0.45;
+
+  if (swingActive) {
+    const progress = swingTime / swingDuration;
+
+    // 방망이가 크게 회전하는 동작
+    angle = -0.9 + progress * 1.8;
+  }
+
+  ctx.rotate(angle);
 
   ctx.fillStyle = "#e5c28a";
-  ctx.fillRect(0, -7, 150, 14);
+  ctx.fillRect(-5, -8, 170, 16);
+
+  ctx.fillStyle = "#8b5a2b";
+  ctx.fillRect(-15, -9, 35, 18);
 
   ctx.restore();
 }
@@ -288,29 +404,20 @@ function drawStrikeZone() {
 }
 
 function drawBall() {
-  if (!ball) return;
+  if (!ball || ball.hit) return;
 
   const t = ball.progress;
 
-  const startX = 450;
-  const startY = 220;
-
-  const endX = 450;
-  const endY = 460;
-
-  const x = startX + (endX - startX) * t;
-  const y = startY + (endY - startY) * t;
+  const x = 450;
+  const y = 220 + 240 * t;
 
   const radius = 5 + t * 12;
-
-  if (ball.hit) return;
 
   ctx.fillStyle = "white";
   ctx.beginPath();
   ctx.arc(x, y, radius, 0, Math.PI * 2);
   ctx.fill();
 
-  // 야구공 실밥
   ctx.strokeStyle = "#dd3333";
   ctx.lineWidth = 2;
 
@@ -347,18 +454,18 @@ function gameLoop(timestamp) {
 document.getElementById("startButton").addEventListener("click", startGame);
 document.getElementById("pauseButton").addEventListener("click", pauseGame);
 document.getElementById("resumeButton").addEventListener("click", resumeGame);
-document.getElementById("restartButton").addEventListener("click", restartGame);
+document.getElementById("restartButton").addEventListener("click", startGame);
 document.getElementById("exitButton").addEventListener("click", exitGame);
 document.getElementById("retryButton").addEventListener("click", startGame);
 document.getElementById("homeButton").addEventListener("click", exitGame);
-document.getElementById("hitButton").addEventListener("click", hit);
+document.getElementById("hitButton").addEventListener("click", swing);
 
-canvas.addEventListener("pointerdown", hit);
+canvas.addEventListener("pointerdown", swing);
 
 document.addEventListener("keydown", (event) => {
   if (event.code === "Space") {
     event.preventDefault();
-    hit();
+    swing();
   }
 
   if (event.code === "Escape") {
@@ -370,5 +477,4 @@ document.addEventListener("keydown", (event) => {
   }
 });
 
-// 최초 화면
 drawScene();
