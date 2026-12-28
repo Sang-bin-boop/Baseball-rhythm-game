@@ -1,48 +1,75 @@
+
 <!DOCTYPE html>
 <html lang="ko">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>BASEBALL RHYTHM</title>
-    <link rel="stylesheet" href="style.css">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>BASEBALL RHYTHM</title>
+  <link rel="stylesheet" href="style.css">
 </head>
 <body>
 
-    <header>
-        <h1>⚾ BASEBALL RHYTHM</h1>
-        <p>박자에 맞춰 홈런을 날려라!</p>
+  <main class="game-container">
+
+    <header class="top-header">
+      <h1>BASEBALL RHYTHM</h1>
+      <p>야구 응원가 리듬게임</p>
     </header>
 
-    <main>
-        <section class="score-board">
-            <div>
-                <span>SCORE</span>
-                <strong id="score">0</strong>
-            </div>
-            <div>
-                <span>COMBO</span>
-                <strong id="combo">0</strong>
-            </div>
-            <div>
-                <span>JUDGMENT</span>
-                <strong id="judgment">READY</strong>
-            </div>
-        </section>
+    <section class="score-board">
+      <div>
+        <span> SCORE </span>
+        <strong id="score">0</strong>
+      </div>
+      <div>
+        <span> COMBO </span>
+        <strong id="combo">0</strong>
+      </div>
+      <div>
+        <span> BEST </span>
+        <strong id="best">0</strong>
+      </div>
+    </section>
 
-        <div class="game-container">
-            <canvas id="gameCanvas" width="900" height="500"></canvas>
-        </div>
+    <section class="game-area">
 
-        <div class="controls">
-            <button id="startButton">GAME START</button>
-            <p id="message">게임을 시작해 보세요!</p>
-            <p class="instruction">
-                SPACE BAR 또는 화면 터치로 타격!
-            </p>
-        </div>
-    </main>
+      <canvas id="gameCanvas" width="900" height="600"></canvas>
 
-    <script src="game.js"></script>
+      <div id="judgment">READY?</div>
+
+      <div id="startScreen" class="overlay">
+        <h2>BASEBALL RHYTHM</h2>
+        <p>박자에 맞춰 공을 타격하세요!</p>
+        <button id="startButton">GAME START</button>
+      </div>
+
+      <div id="pauseScreen" class="overlay hidden">
+        <h2>PAUSED</h2>
+        <button id="resumeButton">계속하기</button>
+        <button id="restartButton">다시 시작</button>
+        <button id="exitButton">나가기</button>
+      </div>
+
+      <div id="resultScreen" class="overlay hidden">
+        <h2>GAME OVER</h2>
+        <p id="finalScore">최종 점수: 0</p>
+        <button id="retryButton">다시 플레이</button>
+        <button id="homeButton">메인 화면</button>
+      </div>
+
+    </section>
+
+    <section class="controls">
+      <button id="pauseButton">Ⅱ 일시정지</button>
+      <button id="hitButton">SWING!</button>
+    </section>
+
+    <p class="guide">
+      SPACE 또는 SWING 버튼을 눌러 타격하세요.
+    </p>
+
+  </main>
+
+  <script src="game.js"></script>
 </body>
 </html>
-
