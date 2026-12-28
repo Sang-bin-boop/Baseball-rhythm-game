@@ -2,404 +2,373 @@
 const canvas = document.getElementById("gameCanvas");
 const ctx = canvas.getContext("2d");
 
-const scoreElement = document.getElementById("score");
-const comboElement = document.getElementById("combo");
-const judgmentElement = document.getElementById("judgment");
-const messageElement = document.getElementById("message");
-const startButton = document.getElementById("startButton");
+const scoreText = document.getElementById("score");
+const comboText = document.getElementById("combo");
+const bestText = document.getElementById("best");
+const judgmentText = document.getElementById("judgment");
 
-// 게임 설정
-const BPM = 100;
-const BEAT_MS = 60000 / BPM;
-const BEATS_PER_PITCH = 4;
-const FLIGHT_MS = 1050;
+const startScreen = document.getElementById("startScreen");
+const pauseScreen = document.getElementById("pauseScreen");
+const resultScreen = document.getElementById("resultScreen");
 
-let running = false;
+let gameState = "ready";
+
 let score = 0;
 let combo = 0;
+let best = 0;
 
-let startTime = 0;
-let pitchIndex = 0;
-let pitchActive = false;
-let lastBeatIndex = -1;
+let ball = null;
+let lastTime = 0;
+let elapsed = 0;
+let spawnTimer = 0;
 
-let judgmentText = "READY";
-let judgmentTime = 0;
-let swingTime = 0;
+const BPM = 100;
+const BEAT_MS = 60000 / BPM;
+const FLIGHT_TIME = 1200;
+const SPAWN_INTERVAL = BEAT_MS * 2;
 
 let audioContext = null;
 
-// 음악 박자 소리
-function playTick(strong = false) {
-    if (!audioContext) return;
+function startGame() {
+  score = 0;
+  combo = 0;
+  elapsed = 0;
+  spawnTimer = 0;
+  ball = null;
 
-    const oscillator = audioContext.createOscillator();
-    const gain = audioContext.createGain();
+  updateScore();
 
-    oscillator.type = "sine";
-    oscillator.frequency.value = strong ? 1000 : 650;
+  startScreen.classList.add("hidden");
+  pauseScreen.classList.add("hidden");
+  resultScreen.classList.add("hidden");
 
-    gain.gain.setValueAtTime(0.12, audioContext.currentTime);
-    gain.gain.exponentialRampToValueAtTime(
-        0.001,
-        audioContext.currentTime + 0.08
-    );
+  gameState = "playing";
+  lastTime = performance.now();
 
-    oscillator.connect(gain);
-    gain.connect(audioContext.destination);
+  judgmentText.textContent = "PLAY BALL!";
 
-    oscillator.start();
-    oscillator.stop(audioContext.currentTime + 0.08);
+  requestAnimationFrame(gameLoop);
 }
 
-// 다음 타격 예정 시간
-function getTargetTime() {
-    return startTime +
-        (BEATS_PER_PITCH + pitchIndex * BEATS_PER_PITCH) * BEAT_MS;
+function pauseGame() {
+  if (gameState !== "playing") return;
+
+  gameState = "paused";
+  pauseScreen.classList.remove("hidden");
 }
 
-// 게임 시작
-async function startGame() {
-    if (audioContext && audioContext.state === "suspended") {
-        await audioContext.resume();
-    }
+function resumeGame() {
+  if (gameState !== "paused") return;
 
-    if (!audioContext) {
-        audioContext = new AudioContext();
-    }
+  gameState = "playing";
+  pauseScreen.classList.add("hidden");
+  lastTime = performance.now();
 
-    await audioContext.resume();
-
-    score = 0;
-    combo = 0;
-    pitchIndex = 0;
-    pitchActive = false;
-    lastBeatIndex = -1;
-
-    running = true;
-
-    startTime = performance.now() + 1500;
-
-    scoreElement.textContent = score;
-    comboElement.textContent = combo;
-    judgmentElement.textContent = "READY";
-
-    messageElement.textContent = "박자를 기다리세요!";
-    startButton.textContent = "RESTART";
+  requestAnimationFrame(gameLoop);
 }
 
-// 타격 판정
+function exitGame() {
+  gameState = "ready";
+
+  pauseScreen.classList.add("hidden");
+  resultScreen.classList.add("hidden");
+  startScreen.classList.remove("hidden");
+
+  ball = null;
+  drawScene();
+}
+
+function restartGame() {
+  pauseScreen.classList.add("hidden");
+  startGame();
+}
+
+function finishGame() {
+  gameState = "over";
+  ball = null;
+
+  document.getElementById("finalScore").textContent =
+    "최종 점수: " + score;
+
+  resultScreen.classList.remove("hidden");
+}
+
+function updateScore() {
+  scoreText.textContent = score;
+  comboText.textContent = combo;
+  bestText.textContent = best;
+}
+
+function showJudgment(text, color) {
+  judgmentText.textContent = text;
+  judgmentText.style.color = color;
+}
+
 function hit() {
-    if (!running || !pitchActive) return;
+  if (gameState !== "playing") return;
 
-    const now = performance.now();
-    const targetTime = getTargetTime();
+  if (!ball || ball.hit) {
+    showJudgment("MISS", "#ff5555");
+    combo = 0;
+    updateScore();
+    return;
+  }
 
-    const difference = Math.abs(now - targetTime);
+  const distance = Math.abs(ball.progress - 0.88);
 
-    let result = "";
-    let points = 0;
+  if (distance < 0.035) {
+    score += 1000;
+    combo++;
+    showJudgment("PERFECT!", "#ffe16b");
+  } else if (distance < 0.075) {
+    score += 700;
+    combo++;
+    showJudgment("GREAT!", "#65e8ff");
+  } else if (distance < 0.13) {
+    score += 400;
+    combo++;
+    showJudgment("GOOD!", "#9dff86");
+  } else {
+    combo = 0;
+    showJudgment("MISS", "#ff5555");
+  }
 
-    if (difference <= 55) {
-        result = "PERFECT";
-        points = 1000;
-    } else if (difference <= 110) {
-        result = "GREAT";
-        points = 700;
-    } else if (difference <= 180) {
-        result = "GOOD";
-        points = 400;
-    } else {
-        result = "MISS";
-    }
+  if (combo > best) best = combo;
 
-    showJudgment(result, points);
+  ball.hit = true;
+  ball.hitTime = performance.now();
 
-    swingTime = now;
-    pitchActive = false;
-    pitchIndex++;
+  updateScore();
 }
 
-// 판정 결과 반영
-function showJudgment(result, points) {
-    judgmentText = result;
-    judgmentTime = performance.now();
-
-    if (result === "MISS") {
-        combo = 0;
-        messageElement.textContent = "아쉽다! 다음 공을 노려봐!";
-    } else {
-        score += points;
-        combo++;
-
-        messageElement.textContent =
-            result + "! " + points + "점 획득!";
-    }
-
-    scoreElement.textContent = score;
-    comboElement.textContent = combo;
-    judgmentElement.textContent = result;
+function spawnBall() {
+  ball = {
+    progress: 0,
+    hit: false,
+    hitTime: 0
+  };
 }
 
-// 공이 날아오는지 확인
-function updateGame(now) {
-    if (!running || now < startTime) return;
+function updateGame(deltaTime) {
+  elapsed += deltaTime;
+  spawnTimer += deltaTime;
 
-    // 음악 박자 확인
-    const beatIndex = Math.floor(
-        (now - startTime) / BEAT_MS
-    );
+  if (!ball && spawnTimer >= SPAWN_INTERVAL) {
+    spawnTimer = 0;
+    spawnBall();
+  }
 
-    if (beatIndex > lastBeatIndex) {
-        playTick(beatIndex % 4 === 0);
-        lastBeatIndex = beatIndex;
+  if (ball && !ball.hit) {
+    ball.progress += deltaTime / FLIGHT_TIME;
+
+    if (ball.progress > 1) {
+      ball = null;
+      combo = 0;
+      showJudgment("MISS", "#ff5555");
+      updateScore();
     }
+  }
 
-    const targetTime = getTargetTime();
-    const launchTime = targetTime - FLIGHT_MS;
-
-    // 투수가 공을 던짐
-    if (!pitchActive && now >= launchTime) {
-        pitchActive = true;
-        messageElement.textContent = "타격 준비!";
+  if (ball && ball.hit) {
+    if (performance.now() - ball.hitTime > 300) {
+      ball = null;
     }
+  }
 
-    // 타격하지 못하면 MISS
-    if (pitchActive && now > targetTime + 180) {
-        showJudgment("MISS", 0);
-        pitchActive = false;
-        pitchIndex++;
-    }
+  if (elapsed >= 60000) {
+    finishGame();
+  }
 }
 
-// 야구장 그리기
-function drawField() {
-    // 하늘
-    ctx.fillStyle = "#87CEEB";
-    ctx.fillRect(0, 0, 900, 500);
+function drawBackground() {
+  // 하늘
+  const sky = ctx.createLinearGradient(0, 0, 0, 350);
+  sky.addColorStop(0, "#162c45");
+  sky.addColorStop(1, "#526b79");
 
-    // 관중석
-    ctx.fillStyle = "#50556A";
-    ctx.fillRect(0, 0, 900, 160);
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, 900, 600);
 
-    // 관중석 조명
-    for (let i = 0; i < 15; i++) {
-        ctx.fillStyle = "#FFD54F";
-        ctx.beginPath();
-        ctx.arc(30 + i * 60, 30, 5, 0, Math.PI * 2);
-        ctx.fill();
-    }
+  // 관중석
+  ctx.fillStyle = "#26333e";
+  ctx.fillRect(0, 100, 900, 180);
 
-    // 잔디
-    ctx.fillStyle = "#399447";
-    ctx.fillRect(0, 160, 900, 340);
+  for (let i = 0; i < 150; i++) {
+    const x = (i * 67) % 900;
+    const y = 110 + (i * 37) % 160;
 
-    // 내야
-    ctx.fillStyle = "#C69B68";
-    ctx.beginPath();
-    ctx.moveTo(450, 210);
-    ctx.lineTo(680, 370);
-    ctx.lineTo(450, 490);
-    ctx.lineTo(220, 370);
-    ctx.closePath();
-    ctx.fill();
+    ctx.fillStyle = ["#eeeeee", "#d84b4b", "#e6b84c", "#4c9f9a"][i % 4];
+    ctx.fillRect(x, y, 5, 5);
+  }
 
-    // 홈베이스
-    ctx.fillStyle = "white";
-    ctx.beginPath();
-    ctx.moveTo(720, 370);
-    ctx.lineTo(740, 380);
-    ctx.lineTo(740, 395);
-    ctx.lineTo(720, 405);
-    ctx.lineTo(700, 395);
-    ctx.lineTo(700, 380);
-    ctx.closePath();
-    ctx.fill();
+  // 외야 잔디
+  ctx.fillStyle = "#287a43";
+  ctx.fillRect(0, 280, 900, 320);
+
+  // 내야 흙
+  ctx.fillStyle = "#b77a45";
+  ctx.beginPath();
+  ctx.moveTo(450, 260);
+  ctx.lineTo(790, 570);
+  ctx.lineTo(110, 570);
+  ctx.closePath();
+  ctx.fill();
+
+  // 홈플레이트
+  ctx.fillStyle = "white";
+  ctx.beginPath();
+  ctx.moveTo(450, 510);
+  ctx.lineTo(470, 525);
+  ctx.lineTo(450, 540);
+  ctx.lineTo(430, 525);
+  ctx.closePath();
+  ctx.fill();
 }
 
-// 투수 그리기
 function drawPitcher() {
-    // 다리
-    ctx.fillStyle = "#222";
-    ctx.fillRect(395, 330, 12, 40);
-    ctx.fillRect(415, 330, 12, 40);
+  // 투수 그림
+  ctx.fillStyle = "#f0c7a1";
+  ctx.beginPath();
+  ctx.arc(450, 220, 13, 0, Math.PI * 2);
+  ctx.fill();
 
-    // 몸
-    ctx.fillStyle = "#FFFFFF";
-    ctx.fillRect(390, 260, 45, 75);
+  ctx.fillStyle = "#e8e8e8";
+  ctx.fillRect(432, 235, 36, 48);
 
-    // 머리
-    ctx.fillStyle = "#F1C27D";
-    ctx.beginPath();
-    ctx.arc(412, 245, 18, 0, Math.PI * 2);
-    ctx.fill();
+  ctx.fillStyle = "#243d67";
+  ctx.fillRect(434, 280, 13, 40);
+  ctx.fillRect(453, 280, 13, 40);
 
-    // 모자
-    ctx.fillStyle = "#D32F2F";
-    ctx.fillRect(394, 225, 37, 9);
+  // 모자
+  ctx.fillStyle = "#243d67";
+  ctx.fillRect(437, 205, 26, 7);
 }
 
-// 타자 그리기
 function drawBatter() {
-    // 다리
-    ctx.fillStyle = "#222";
-    ctx.fillRect(700, 365, 14, 40);
-    ctx.fillRect(730, 365, 14, 40);
+  // 타자의 등과 어깨
+  ctx.fillStyle = "#d7dce5";
+  ctx.beginPath();
+  ctx.ellipse(450, 580, 105, 85, 0, Math.PI, Math.PI * 2);
+  ctx.fill();
 
-    // 몸
-    ctx.fillStyle = "#FFFFFF";
-    ctx.fillRect(695, 290, 50, 80);
+  // 유니폼 소매
+  ctx.fillStyle = "#263f70";
+  ctx.fillRect(345, 535, 35, 65);
+  ctx.fillRect(520, 535, 35, 65);
 
-    // 머리
-    ctx.fillStyle = "#F1C27D";
-    ctx.beginPath();
-    ctx.arc(720, 270, 20, 0, Math.PI * 2);
-    ctx.fill();
+  // 방망이
+  ctx.save();
+  ctx.translate(530, 525);
 
-    // 헬멧
-    ctx.fillStyle = "#D32F2F";
-    ctx.fillRect(700, 250, 40, 12);
+  const swing = ball && ball.hit ? -0.9 : 0;
 
-    // 배트
-    ctx.strokeStyle = "#8B4513";
-    ctx.lineWidth = 9;
-    ctx.lineCap = "round";
+  ctx.rotate(swing);
 
-    const isSwinging =
-        performance.now() - swingTime < 250;
+  ctx.fillStyle = "#e5c28a";
+  ctx.fillRect(0, -7, 150, 14);
 
-    ctx.beginPath();
-
-    if (isSwinging) {
-        ctx.moveTo(720, 320);
-        ctx.lineTo(790, 300);
-    } else {
-        ctx.moveTo(740, 320);
-        ctx.lineTo(780, 255);
-    }
-
-    ctx.stroke();
+  ctx.restore();
 }
 
-// 공 그리기
-function drawBall(now) {
-    if (!running || !pitchActive) return;
+function drawStrikeZone() {
+  ctx.strokeStyle = "rgba(255,255,255,0.8)";
+  ctx.lineWidth = 3;
 
-    const targetTime = getTargetTime();
-    const launchTime = targetTime - FLIGHT_MS;
+  ctx.strokeRect(350, 330, 200, 160);
 
-    const progress = Math.max(
-        0,
-        Math.min(1, (now - launchTime) / FLIGHT_MS)
-    );
+  ctx.strokeStyle = "rgba(255,255,255,0.3)";
+  ctx.lineWidth = 1;
 
-    const x = 430 + progress * 280;
-    const y = 285 + Math.sin(progress * Math.PI) * 15;
-
-    // 공
-    ctx.fillStyle = "white";
-    ctx.beginPath();
-    ctx.arc(x, y, 11, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.strokeStyle = "red";
-    ctx.lineWidth = 2;
-    ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(450, 330);
+  ctx.lineTo(450, 490);
+  ctx.moveTo(350, 410);
+  ctx.lineTo(550, 410);
+  ctx.stroke();
 }
 
-// 박자 안내
-function drawBeat(now) {
-    if (!running || now < startTime) return;
+function drawBall() {
+  if (!ball) return;
 
-    const beatIndex = Math.floor(
-        (now - startTime) / BEAT_MS
-    );
+  const t = ball.progress;
 
-    const currentBeat = beatIndex % 4 + 1;
+  const startX = 450;
+  const startY = 220;
 
-    ctx.fillStyle = "white";
-    ctx.font = "bold 28px Arial";
-    ctx.textAlign = "center";
+  const endX = 450;
+  const endY = 460;
 
-    ctx.fillText(
-        "BEAT " + currentBeat,
-        450,
-        65
-    );
+  const x = startX + (endX - startX) * t;
+  const y = startY + (endY - startY) * t;
+
+  const radius = 5 + t * 12;
+
+  if (ball.hit) return;
+
+  ctx.fillStyle = "white";
+  ctx.beginPath();
+  ctx.arc(x, y, radius, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 야구공 실밥
+  ctx.strokeStyle = "#dd3333";
+  ctx.lineWidth = 2;
+
+  ctx.beginPath();
+  ctx.arc(x, y, radius * 0.6, -1, 1);
+  ctx.stroke();
 }
 
-// 판정 글자 표시
-function drawJudgment(now) {
-    if (now - judgmentTime > 900) return;
+function drawScene() {
+  ctx.clearRect(0, 0, 900, 600);
 
-    if (judgmentText === "READY") return;
-
-    ctx.textAlign = "center";
-    ctx.font = "bold 48px Arial";
-
-    ctx.fillStyle =
-        judgmentText === "PERFECT" ? "#FFD54F" :
-        judgmentText === "MISS" ? "#FF4444" :
-        "#FFFFFF";
-
-    ctx.fillText(judgmentText, 450, 190);
+  drawBackground();
+  drawPitcher();
+  drawStrikeZone();
+  drawBatter();
+  drawBall();
 }
 
-// 게임 대기 화면
-function drawStartScreen() {
-    if (running) return;
+function gameLoop(timestamp) {
+  if (gameState !== "playing") return;
 
-    ctx.fillStyle = "rgba(0,0,0,0.5)";
-    ctx.fillRect(0, 0, 900, 500);
+  const deltaTime = Math.min(timestamp - lastTime, 50);
+  lastTime = timestamp;
 
-    ctx.fillStyle = "white";
-    ctx.textAlign = "center";
-    ctx.font = "bold 42px Arial";
-    ctx.fillText("BASEBALL RHYTHM", 450, 210);
+  updateGame(deltaTime);
+  drawScene();
 
-    ctx.font = "24px Arial";
-    ctx.fillText("GAME START를 눌러주세요!", 450, 270);
-
-    ctx.font = "18px Arial";
-    ctx.fillText("SPACE BAR / TOUCH", 450, 320);
-}
-
-// 전체 화면 그리기
-function drawGame(now) {
-    drawField();
-    drawPitcher();
-    drawBatter();
-    drawBall(now);
-    drawBeat(now);
-    drawJudgment(now);
-    drawStartScreen();
-}
-
-// 게임 반복 실행
-function gameLoop() {
-    const now = performance.now();
-
-    updateGame(now);
-    drawGame(now);
-
+  if (gameState === "playing") {
     requestAnimationFrame(gameLoop);
+  }
 }
 
-// 키보드 입력
-document.addEventListener("keydown", function(event) {
-    if (event.code === "Space") {
-        event.preventDefault();
-        hit();
-    }
-});
+// 버튼 연결
+document.getElementById("startButton").addEventListener("click", startGame);
+document.getElementById("pauseButton").addEventListener("click", pauseGame);
+document.getElementById("resumeButton").addEventListener("click", resumeGame);
+document.getElementById("restartButton").addEventListener("click", restartGame);
+document.getElementById("exitButton").addEventListener("click", exitGame);
+document.getElementById("retryButton").addEventListener("click", startGame);
+document.getElementById("homeButton").addEventListener("click", exitGame);
+document.getElementById("hitButton").addEventListener("click", hit);
 
-// 화면 터치 및 마우스 입력
-canvas.addEventListener("pointerdown", function(event) {
+canvas.addEventListener("pointerdown", hit);
+
+document.addEventListener("keydown", (event) => {
+  if (event.code === "Space") {
+    event.preventDefault();
     hit();
+  }
+
+  if (event.code === "Escape") {
+    if (gameState === "playing") {
+      pauseGame();
+    } else if (gameState === "paused") {
+      resumeGame();
+    }
+  }
 });
 
-// 시작 버튼
-startButton.addEventListener("click", startGame);
-
-// 게임 실행
-gameLoop();
+// 최초 화면
+drawScene();
