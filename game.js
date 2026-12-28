@@ -198,10 +198,11 @@ function showJudgment(text, color) {
   judgmentText.style.color = color;
 }
 
+
 function swing() {
   if (gameState !== "playing") return;
 
-  // 스윙 애니메이션 실행
+  // 스윙 애니메이션 시작
   swingActive = true;
   swingTime = 0;
 
@@ -213,6 +214,35 @@ function swing() {
     updateScore();
     return;
   }
+
+  const distance = Math.abs(ball.progress - 0.88);
+
+  if (distance <= 0.10) {
+    score += 1000;
+    combo++;
+    showJudgment("PERFECT!", "#ffe16b");
+    playTone(1100, 0.18);
+  } else if (distance <= 0.18) {
+    score += 700;
+    combo++;
+    showJudgment("GREAT!", "#65e8ff");
+  } else if (distance <= 0.28) {
+    score += 400;
+    combo++;
+    showJudgment("GOOD!", "#9dff86");
+  } else {
+    combo = 0;
+    showJudgment("MISS", "#ff5555");
+  }
+
+  if (combo > best) best = combo;
+
+  ball.hit = true;
+  ball.hitTime = performance.now();
+
+  updateScore();
+}
+
 
   const distance = Math.abs(ball.progress - 0.88);
 
@@ -348,42 +378,44 @@ function drawPitcher() {
   ctx.fillRect(437, 205, 26, 7);
 }
 
-function drawBatter() {
-  // 타자의 어깨와 팔
-  ctx.fillStyle = "#d7dce5";
 
+function drawBatter() {
+  // 타자의 어깨
+  ctx.fillStyle = "#d7dce5";
   ctx.beginPath();
   ctx.ellipse(450, 580, 105, 85, 0, Math.PI, Math.PI * 2);
   ctx.fill();
 
+  // 타자의 소매
   ctx.fillStyle = "#263f70";
   ctx.fillRect(345, 535, 35, 65);
   ctx.fillRect(520, 535, 35, 65);
 
-  // 방망이 스윙
+  // 방망이
   ctx.save();
 
   ctx.translate(520, 530);
 
-  let angle = -0.45;
+  let angle = -0.8;
 
   if (swingActive) {
-    const progress = swingTime / swingDuration;
+    const progress = Math.min(swingTime / swingDuration, 1);
 
-    // 방망이가 크게 회전하는 동작
-    angle = -0.9 + progress * 1.8;
+    // 부드럽게 회전하는 스윙
+    angle = -0.8 + progress * 2.2;
   }
 
   ctx.rotate(angle);
 
   ctx.fillStyle = "#e5c28a";
-  ctx.fillRect(-5, -8, 170, 16);
+  ctx.fillRect(-15, -9, 190, 18);
 
   ctx.fillStyle = "#8b5a2b";
-  ctx.fillRect(-15, -9, 35, 18);
+  ctx.fillRect(-20, -9, 35, 18);
 
   ctx.restore();
 }
+
 
 function drawStrikeZone() {
   ctx.strokeStyle = "rgba(255,255,255,0.8)";
