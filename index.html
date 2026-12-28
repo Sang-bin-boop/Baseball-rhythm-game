@@ -8,12 +8,41 @@
 </head>
 <body>
 
-    <h1>BASEBALL RHYTHM</h1>
+    <header>
+        <h1>⚾ BASEBALL RHYTHM</h1>
+        <p>박자에 맞춰 홈런을 날려라!</p>
+    </header>
 
-    <div class="game-container">
-        <canvas id="gameCanvas" width="900" height="500"></canvas>
-    </div>
+    <main>
+        <section class="score-board">
+            <div>
+                <span>SCORE</span>
+                <strong id="score">0</strong>
+            </div>
+            <div>
+                <span>COMBO</span>
+                <strong id="combo">0</strong>
+            </div>
+            <div>
+                <span>JUDGMENT</span>
+                <strong id="judgment">READY</strong>
+            </div>
+        </section>
+
+        <div class="game-container">
+            <canvas id="gameCanvas" width="900" height="500"></canvas>
+        </div>
+
+        <div class="controls">
+            <button id="startButton">GAME START</button>
+            <p id="message">게임을 시작해 보세요!</p>
+            <p class="instruction">
+                SPACE BAR 또는 화면 터치로 타격!
+            </p>
+        </div>
+    </main>
 
     <script src="game.js"></script>
 </body>
 </html>
+
