@@ -244,36 +244,6 @@ function swing() {
 }
 
 
-  const distance = Math.abs(ball.progress - 0.88);
-
-  if (distance <= 0.07) {
-    score += 1000;
-    combo++;
-    showJudgment("PERFECT!", "#ffe16b");
-    playTone(1100, 0.18);
-  } else if (distance <= 0.14) {
-    score += 700;
-    combo++;
-    showJudgment("GREAT!", "#65e8ff");
-    playTone(850, 0.15);
-  } else if (distance <= 0.22) {
-    score += 400;
-    combo++;
-    showJudgment("GOOD!", "#9dff86");
-    playTone(650, 0.12);
-  } else {
-    combo = 0;
-    showJudgment("MISS", "#ff5555");
-  }
-
-  if (combo > best) best = combo;
-
-  ball.hit = true;
-  ball.hitTime = performance.now();
-
-  updateScore();
-}
-
 function spawnBall() {
   ball = {
     progress: 0,
