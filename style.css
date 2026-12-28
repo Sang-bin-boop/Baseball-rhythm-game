@@ -1,120 +1,174 @@
 
 * {
-    box-sizing: border-box;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
 }
 
 body {
-    margin: 0;
-    padding: 20px;
-    background: #171923;
-    color: white;
-    font-family: Arial, sans-serif;
-    text-align: center;
-}
-
-header h1 {
-    color: #FFD54F;
-    letter-spacing: 3px;
-    margin-bottom: 5px;
-}
-
-header p {
-    color: #bbbbbb;
-}
-
-main {
-    max-width: 950px;
-    margin: 30px auto;
-}
-
-.score-board {
-    display: flex;
-    justify-content: space-around;
-    background: #292e3d;
-    border-radius: 12px;
-    padding: 18px;
-    margin-bottom: 15px;
-}
-
-.score-board div {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-}
-
-.score-board span {
-    color: #aaaaaa;
-    font-size: 12px;
-}
-
-.score-board strong {
-    font-size: 24px;
-    color: #FFD54F;
+  background: #101820;
+  color: white;
+  font-family: Arial, sans-serif;
+  min-height: 100vh;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 20px;
 }
 
 .game-container {
-    width: 100%;
+  width: 100%;
+  max-width: 950px;
+  text-align: center;
+}
+
+.top-header {
+  margin-bottom: 20px;
+}
+
+.top-header h1 {
+  font-size: 32px;
+  letter-spacing: 3px;
+}
+
+.top-header p {
+  color: #aaa;
+  margin-top: 8px;
+}
+
+.score-board {
+  display: flex;
+  justify-content: space-around;
+  background: #202c38;
+  padding: 15px;
+  border-radius: 12px;
+  margin-bottom: 15px;
+}
+
+.score-board div {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.score-board span {
+  color: #9ca9b5;
+  font-size: 12px;
+}
+
+.score-board strong {
+  font-size: 25px;
+}
+
+.game-area {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  border-radius: 14px;
+  background: #263b32;
 }
 
 canvas {
-    display: block;
-    width: 100%;
-    height: auto;
-    border: 3px solid white;
-    border-radius: 12px;
-    background: #87CEEB;
-    touch-action: manipulation;
+  display: block;
+  width: 100%;
+  height: auto;
 }
 
-.controls {
-    margin-top: 22px;
+.overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.82);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 18px;
+  padding: 20px;
+}
+
+.overlay h2 {
+  font-size: 36px;
+}
+
+.overlay p {
+  font-size: 18px;
+  color: #ddd;
+}
+
+.hidden {
+  display: none;
 }
 
 button {
-    background: #e53935;
-    color: white;
-    border: none;
-    padding: 16px 45px;
-    border-radius: 10px;
-    font-size: 20px;
-    font-weight: bold;
-    cursor: pointer;
+  border: none;
+  background: #e6a23c;
+  color: #17212b;
+  font-size: 17px;
+  font-weight: bold;
+  padding: 13px 28px;
+  border-radius: 8px;
+  cursor: pointer;
 }
 
 button:hover {
-    background: #ff5252;
+  background: #ffc15c;
 }
 
-#message {
-    font-size: 18px;
-    font-weight: bold;
-    color: #FFD54F;
-    margin-top: 20px;
+.controls {
+  display: flex;
+  justify-content: center;
+  gap: 15px;
+  margin-top: 15px;
 }
 
-.instruction {
-    color: #aaaaaa;
-    font-size: 14px;
+#pauseButton {
+  background: #526477;
+  color: white;
+}
+
+#hitButton {
+  background: #e84b3c;
+  color: white;
+  min-width: 150px;
+}
+
+#judgment {
+  position: absolute;
+  top: 25%;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 38px;
+  font-weight: bold;
+  color: #ffe16b;
+  text-shadow: 2px 2px 5px black;
+  pointer-events: none;
+}
+
+.guide {
+  margin-top: 15px;
+  color: #aab4be;
+  font-size: 14px;
 }
 
 @media (max-width: 600px) {
-    body {
-        padding: 10px;
-    }
+  .top-header h1 {
+    font-size: 23px;
+  }
 
-    header h1 {
-        font-size: 22px;
-    }
+  .score-board strong {
+    font-size: 20px;
+  }
 
-    .score-board {
-        padding: 12px 5px;
-    }
+  .overlay h2 {
+    font-size: 25px;
+  }
 
-    .score-board strong {
-        font-size: 19px;
-    }
+  button {
+    font-size: 14px;
+    padding: 11px 18px;
+  }
 
-    button {
-        width: 100%;
-    }
+  #judgment {
+    font-size: 27px;
+  }
 }
